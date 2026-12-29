@@ -1,3 +1,5 @@
+import * as THREE from 'three';
+
 // Mission definitions + state machine
 export const MISSIONS = [
   {
@@ -42,7 +44,6 @@ export function createMissionManager(setText) {
     done = false;
     target.set(m.target.x, m.target.y, m.target.z);
     setText(`${m.title}\n${m.brief}`);
-    // brief lasts a moment then auto-starts
     setTimeout(() => {
       if (phase === 'brief') {
         phase = 'goto';
@@ -59,7 +60,7 @@ export function createMissionManager(setText) {
 
     if (phase === 'goto' && d < m.pickupRadius && pos.y < m.pickupAlt) {
       phase = 'return';
-      target.set(0, 4, 0); // back to pad
+      target.set(0, 4, 0);
       setText('Survivor aboard — return to pad');
     }
 
@@ -79,7 +80,6 @@ export function createMissionManager(setText) {
     load(index);
   }
 
-  // start first mission
   load(0);
 
   return {
@@ -93,6 +93,3 @@ export function createMissionManager(setText) {
     load
   };
 }
-
-// THREE is expected to be global or imported by the caller
-import * as THREE from 'three';
