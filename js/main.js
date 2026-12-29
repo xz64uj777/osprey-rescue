@@ -201,6 +201,17 @@ let tiltEnabled = false;
 const setMissionText = (t) => { document.getElementById('mission').textContent = t; };
 const mission = createMissionManager(setMissionText);
 
+function resetAircraft() {
+  state.pos.set(0, 4, 0);
+  state.vel.set(0, 0, 0);
+  state.pitch = state.roll = state.yaw = 0;
+  state.nacelle = Math.PI / 2;
+  state.collective = 0;
+  state.rotorRpm = 0;
+  state.fuel = 1;
+  state.onGround = true;
+}
+
 // Input
 function requestOrient() {
   const enable = () => {
@@ -240,15 +251,13 @@ stick.addEventListener('touchend', () => { stickX = stickY = 0; knob.style.left 
 
 document.getElementById('btnNext').addEventListener('click', () => {
   if (mission.done) {
-    // reset aircraft to pad for next mission
-    state.pos.set(0, 4, 0);
-    state.vel.set(0, 0, 0);
-    state.pitch = state.roll = state.yaw = 0;
-    state.nacelle = Math.PI / 2;
-    state.collective = 0;
-    state.fuel = 1;
+    resetAircraft();
     mission.next();
   }
+});
+document.getElementById('btnRestart').addEventListener('click', () => {
+  resetAircraft();
+  mission.restart();
 });
 
 renderer.domElement.addEventListener('touchstart', e => {
@@ -258,7 +267,7 @@ renderer.domElement.addEventListener('touchstart', e => {
 renderer.domElement.addEventListener('touchmove', e => {
   e.preventDefault();
   touches = Array.from(e.touches);
-  if (touches.length === 1 && !e.target.closest('#ui,#stick,#tiltBtn,#btnNext')) {
+  if (touches.length === 1 && !e.target.closest('#ui,#stick,#tiltBtn,#endBtns')) {
     const dx = touches[0].clientX - (touches.prevX || touches[0].clientX);
     const dy = touches[0].clientY - (touches.prevY || touches[0].clientY);
     camOffset.x -= dx * 0.004;
@@ -418,8 +427,8 @@ function update(dt) {
   document.getElementById('mode').textContent = state.nacelle > 1.15 ? 'HELI' : state.nacelle > 0.35 ? 'CONV' : 'PLANE';
   document.getElementById('fuel').textContent = Math.round(state.fuel * 100);
 
-  // Show Next button only when mission complete
-  document.getElementById('btnNext').style.display = mission.done ? 'block' : 'none';
+  // Show Restart + Next when mission complete
+  document.getElementById('endBtns').style.display = mission.done ? 'block' : 'none';
 }
 
 function loop() {
