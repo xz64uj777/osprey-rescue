@@ -6,6 +6,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
+<meta name="description" content="3D Osprey tiltrotor rescue game — phone tilt controls, dusk coastal scene, Three.js">
+<meta property="og:title" content="Osprey Rescue">
+<meta property="og:description" content="Fly the Osprey. Rescue survivors. Return to pad.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="og.jpg">
+<meta name="theme-color" content="#0b1220">
 <style>
 html, body { margin:0; padding:0; overflow:hidden; background:#0b1220; font-family:-apple-system,system-ui,sans-serif; touch-action:none; }
 canvas { display:block; width:100%; height:100%; }
@@ -19,6 +25,9 @@ button { pointer-events:auto; background:rgba(11,18,32,0.78); color:#f1f1ef; bor
 #tiltBtn { position:absolute; top:env(safe-area-inset-top,12px); left:50%; transform:translateX(-50%); z-index:10; padding:10px 18px; font-size:14px; background:rgba(11,18,32,0.9); border:1px solid #d4a84a; color:#d4a84a; border-radius:10px; }
 #endBtns { display:none; position:absolute; bottom:calc(env(safe-area-inset-bottom,8px) + 155px); left:50%; transform:translateX(-50%); z-index:10; text-align:center; }
 #endBtns button { margin:4px; padding:12px 18px; font-size:15px; background:rgba(11,18,32,0.9); border:1px solid #d4a84a; color:#d4a84a; border-radius:10px; }
+#compass { position:absolute; top:calc(env(safe-area-inset-top,12px) + 36px); right:12px; width:56px; height:56px; border:2px solid #4ecdc4; border-radius:50%; background:rgba(11,18,32,0.65); pointer-events:none; }
+#compass-needle { position:absolute; left:50%; top:8px; width:0; height:0; border-left:6px solid transparent; border-right:6px solid transparent; border-bottom:22px solid #d4a84a; transform-origin:50% 20px; transform:translateX(-50%) rotate(0deg); }
+#compass-label { position:absolute; bottom:4px; left:0; right:0; text-align:center; font-size:9px; color:#c9d0d8; }
 </style>
 <script type="importmap">
 {
@@ -29,9 +38,10 @@ button { pointer-events:auto; background:rgba(11,18,32,0.78); color:#f1f1ef; bor
 </script>
 </head>
 <body>
-<div id="hud">ALT <span id="alt">0</span> ft &nbsp; SPD <span id="spd">0</span> kt<br>NAC <span id="nac">90°</span> &nbsp; <span id="mode">HELI</span> &nbsp; FUEL <span id="fuel">100</span>%</div>
+<div id="hud">ALT <span id="alt">0</span> ft &nbsp; SPD <span id="spd">0</span> kt<br>NAC <span id="nac">90°</span> &nbsp; <span id="mode">HELI</span> &nbsp; FUEL <span id="fuel">100</span>%<br>DMG <span id="dmg">0</span>%</div>
 <div id="mission">Loading…</div>
 <div id="zoom">Zoom 22</div>
+<div id="compass"><div id="compass-needle"></div><div id="compass-label">TGT</div></div>
 <button id="tiltBtn">Enable Tilt</button>
 <div id="endBtns">
   <button id="btnRestart">Restart</button>
