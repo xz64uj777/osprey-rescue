@@ -16,7 +16,6 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 document.body.appendChild(renderer.domElement);
 
-// Lighting
 const sun = new THREE.DirectionalLight(0xffc8a0, 1.8);
 sun.position.set(120, 40, -60);
 sun.castShadow = true;
@@ -29,7 +28,6 @@ scene.add(sun);
 scene.add(new THREE.HemisphereLight(0x6ab0e0, 0x3a4a30, 0.65));
 scene.add(new THREE.AmbientLight(0x203040, 0.4));
 
-// Sky
 const sky = new THREE.Mesh(
   new THREE.SphereGeometry(9000, 32, 16),
   new THREE.ShaderMaterial({
@@ -45,7 +43,6 @@ const sky = new THREE.Mesh(
 );
 scene.add(sky);
 
-// Terrain
 function noise(x, z) {
   return Math.sin(x * 0.018) * Math.cos(z * 0.014) * 22 +
          Math.sin(x * 0.06 + z * 0.04) * 7 +
@@ -68,7 +65,6 @@ terrain.rotation.x = -Math.PI / 2;
 terrain.receiveShadow = true;
 scene.add(terrain);
 
-// Water
 const water = new THREE.Mesh(
   new THREE.PlaneGeometry(6000, 6000, 100, 100),
   new THREE.ShaderMaterial({
@@ -86,7 +82,6 @@ water.rotation.x = -Math.PI / 2;
 water.position.y = 0.15;
 scene.add(water);
 
-// Pad
 const pad = new THREE.Group();
 pad.add(new THREE.Mesh(new THREE.CylinderGeometry(14, 14, 0.5, 40), new THREE.MeshStandardMaterial({ color: 0x2a3038, roughness: 0.6 })));
 const ring = new THREE.Mesh(new THREE.RingGeometry(11.5, 13.2, 40), new THREE.MeshStandardMaterial({ color: 0xd4a84a, emissive: 0x5a4010, emissiveIntensity: 0.6 }));
@@ -96,7 +91,6 @@ pad.add(ring);
 pad.position.set(0, 0.25, 0);
 scene.add(pad);
 
-// Targets
 function makeBoat(x, y, z) {
   const g = new THREE.Group();
   g.add(new THREE.Mesh(new THREE.BoxGeometry(9, 1.4, 3.4), new THREE.MeshStandardMaterial({ color: 0x5a4a38 })));
@@ -111,7 +105,6 @@ makeBoat(-320, 1.4, 220);
 makeBoat(180, 2.5, -280);
 makeBoat(-520, 1.4, 410);
 
-// Osprey
 const osprey = new THREE.Group();
 const bodyMat = new THREE.MeshStandardMaterial({ color: 0x9aa8b0, roughness: 0.55, metalness: 0.35 });
 const dark = new THREE.MeshStandardMaterial({ color: 0x2e343c, roughness: 0.45, metalness: 0.2 });
@@ -163,7 +156,6 @@ osprey.position.set(0, 4, 0);
 osprey.castShadow = true;
 scene.add(osprey);
 
-// Hoist cable + survivor marker
 const hoist = new THREE.Group();
 const cable = new THREE.Mesh(
   new THREE.CylinderGeometry(0.04, 0.04, 1, 6),
@@ -180,7 +172,6 @@ hoist.add(hook);
 hoist.visible = false;
 osprey.add(hoist);
 
-// Dust
 const dustCount = 80;
 const dustGeo = new THREE.BufferGeometry();
 const dustPos = new Float32Array(dustCount * 3);
@@ -195,7 +186,6 @@ const dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({
 }));
 scene.add(dust);
 
-// Light rain particles
 const rainCount = 400;
 const rainGeo = new THREE.BufferGeometry();
 const rainPos = new Float32Array(rainCount * 3);
@@ -208,14 +198,11 @@ rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
 const rain = new THREE.Points(rainGeo, new THREE.PointsMaterial({
   color: 0xa0c0d0, size: 0.35, transparent: true, opacity: 0.35, depthWrite: false
 }));
-rain.visible = false;
 scene.add(rain);
 
-// Wind (changes slowly)
 const wind = new THREE.Vector3(1.2, 0, 0.6);
 let windTimer = 0;
 
-// Flight state
 const state = {
   pos: new THREE.Vector3(0, 4, 0),
   vel: new THREE.Vector3(),
@@ -229,15 +216,34 @@ const state = {
   survivorAboard: false
 };
 
-let tiltX = 0, tiltY = 0, stickX = 0, stickY = 0;
+// Controls (no tilt)
+let stickX = 0, stickY = 0;
+let thrInput = 0; // -1..1 self-centering throttle axis
+let yawPadL = false, yawPadR = false;
 let camDist = 22, camOffset = new THREE.Vector2(), camMode = 0;
 let lastPinch = 0, touches = [];
-const btnState = { collup: false, colldn: false, nacup: false, nacdn: false, yawl: false, yawr: false };
+const btnState = { nacup: false, nacdn: false };
 const keys = {};
 const clock = new THREE.Clock();
-let tiltEnabled = false;
 let lastVy = 0;
 let failed = false;
+
+// Sensitivity: LO / MED / HI
+const SENS = { LO: 0.55, MED: 1.0, HI: 1.45 };
+let sensKey = 'MED';
+let sensMul = SENS.MED;
+
+function setSens(key) {
+  sensKey = key;
+  sensMul = SENS[key];
+  document.getElementById('sens').textContent = key;
+  ['Lo', 'Med', 'Hi'].forEach(s => {
+    document.getElementById('sens' + s).classList.toggle('on', s.toUpperCase() === key);
+  });
+}
+document.getElementById('sensLo').onclick = () => setSens('LO');
+document.getElementById('sensMed').onclick = () => setSens('MED');
+document.getElementById('sensHi').onclick = () => setSens('HI');
 
 const setMissionText = (t) => { document.getElementById('mission').textContent = t; };
 const mission = createMissionManager(setMissionText);
@@ -253,11 +259,12 @@ function resetAircraft() {
   state.damage = 0;
   state.onGround = true;
   state.survivorAboard = false;
+  thrInput = 0;
   failed = false;
   hoist.visible = false;
+  document.getElementById('thrKnob').style.top = '54px';
 }
 
-// Audio unlock on first interaction
 function unlockAudio() {
   startAudio();
   document.body.removeEventListener('touchstart', unlockAudio);
@@ -266,36 +273,49 @@ function unlockAudio() {
 document.body.addEventListener('touchstart', unlockAudio, { once: true });
 document.body.addEventListener('click', unlockAudio, { once: true });
 
-function requestOrient() {
-  const enable = () => {
-    addEventListener('deviceorientation', e => {
-      tiltX = THREE.MathUtils.clamp((e.gamma || 0) / 28, -1, 1);
-      tiltY = THREE.MathUtils.clamp((e.beta || 0) / 38, -1, 1);
-    });
-    tiltEnabled = true;
-    document.getElementById('tiltBtn').style.display = 'none';
-  };
-  if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) {
-    DeviceOrientationEvent.requestPermission().then(s => { if (s === 'granted') enable(); }).catch(() => {});
-  } else {
-    enable();
-  }
-}
-document.getElementById('tiltBtn').onclick = requestOrient;
-
+// Cyclic stick
 const stick = document.getElementById('stick'), knob = document.getElementById('stick-knob');
 function setStick(x, y) {
   const r = stick.getBoundingClientRect();
-  stickX = THREE.MathUtils.clamp((x - r.left - 60) / 48, -1, 1);
-  stickY = THREE.MathUtils.clamp((y - r.top - 60) / 48, -1, 1);
-  knob.style.left = (39 + stickX * 39) + 'px';
-  knob.style.top = (39 + stickY * 39) + 'px';
+  stickX = THREE.MathUtils.clamp((x - r.left - 55) / 45, -1, 1);
+  stickY = THREE.MathUtils.clamp((y - r.top - 55) / 45, -1, 1);
+  knob.style.left = (35 + stickX * 35) + 'px';
+  knob.style.top = (35 + stickY * 35) + 'px';
 }
 stick.addEventListener('touchstart', e => { e.preventDefault(); setStick(e.touches[0].clientX, e.touches[0].clientY); });
 stick.addEventListener('touchmove', e => { e.preventDefault(); setStick(e.touches[0].clientX, e.touches[0].clientY); });
-stick.addEventListener('touchend', () => { stickX = stickY = 0; knob.style.left = '39px'; knob.style.top = '39px'; });
+stick.addEventListener('touchend', () => { stickX = stickY = 0; knob.style.left = '35px'; knob.style.top = '35px'; });
+stick.addEventListener('touchcancel', () => { stickX = stickY = 0; knob.style.left = '35px'; knob.style.top = '35px'; });
 
-['btnCollUp', 'btnCollDn', 'btnNacUp', 'btnNacDn', 'btnYawL', 'btnYawR'].forEach(id => {
+// Self-centering throttle track
+const thrTrack = document.getElementById('thrTrack');
+const thrKnob = document.getElementById('thrKnob');
+function setThr(clientY) {
+  const r = thrTrack.getBoundingClientRect();
+  const mid = r.top + r.height / 2;
+  const half = r.height / 2 - 16;
+  thrInput = THREE.MathUtils.clamp((mid - clientY) / half, -1, 1);
+  thrKnob.style.top = (54 - thrInput * 50) + 'px';
+}
+function centerThr() {
+  thrInput = 0;
+  thrKnob.style.top = '54px';
+}
+thrTrack.addEventListener('touchstart', e => { e.preventDefault(); setThr(e.touches[0].clientY); });
+thrTrack.addEventListener('touchmove', e => { e.preventDefault(); setThr(e.touches[0].clientY); });
+thrTrack.addEventListener('touchend', centerThr);
+thrTrack.addEventListener('touchcancel', centerThr);
+
+// Edge yaw paddles
+function bindPad(el, on, off) {
+  el.addEventListener('touchstart', e => { e.preventDefault(); on(); el.classList.add('active'); });
+  el.addEventListener('touchend', e => { e.preventDefault(); off(); el.classList.remove('active'); });
+  el.addEventListener('touchcancel', e => { e.preventDefault(); off(); el.classList.remove('active'); });
+}
+bindPad(document.getElementById('yawL'), () => { yawPadL = true; }, () => { yawPadL = false; });
+bindPad(document.getElementById('yawR'), () => { yawPadR = true; }, () => { yawPadR = false; });
+
+['btnNacUp', 'btnNacDn'].forEach(id => {
   const k = id.replace('btn', '').toLowerCase(), el = document.getElementById(id);
   el.addEventListener('touchstart', e => { e.preventDefault(); btnState[k] = true; });
   el.addEventListener('touchend', e => { e.preventDefault(); btnState[k] = false; });
@@ -303,10 +323,7 @@ stick.addEventListener('touchend', () => { stickX = stickY = 0; knob.style.left 
 });
 
 document.getElementById('btnNext').addEventListener('click', () => {
-  if (mission.done || failed) {
-    resetAircraft();
-    mission.next();
-  }
+  if (mission.done || failed) { resetAircraft(); mission.next(); }
 });
 document.getElementById('btnRestart').addEventListener('click', () => {
   resetAircraft();
@@ -320,7 +337,7 @@ renderer.domElement.addEventListener('touchstart', e => {
 renderer.domElement.addEventListener('touchmove', e => {
   e.preventDefault();
   touches = Array.from(e.touches);
-  if (touches.length === 1 && !e.target.closest('#ui,#stick,#tiltBtn,#endBtns')) {
+  if (touches.length === 1 && !e.target.closest('#ui,#stick,#thrTrack,#endBtns,#opts,.yaw-pad')) {
     const dx = touches[0].clientX - (touches.prevX || touches[0].clientX);
     const dy = touches[0].clientY - (touches.prevY || touches[0].clientY);
     camOffset.x -= dx * 0.004;
@@ -346,17 +363,21 @@ function update(dt) {
     return;
   }
 
-  let cycP = (tiltEnabled ? tiltY : 0) + stickY;
-  let cycR = (tiltEnabled ? tiltX : 0) + stickX;
+  let cycP = stickY;
+  let cycR = stickX;
   let yawIn = 0;
   if (keys.w || keys.arrowup) cycP += 1;
   if (keys.s || keys.arrowdown) cycP -= 1;
   if (keys.a || keys.arrowleft) cycR -= 1;
   if (keys.d || keys.arrowright) cycR += 1;
-  if (keys.q || btnState.yawl) yawIn -= 1;
-  if (keys.e || btnState.yawr) yawIn += 1;
-  if (keys.shift || btnState.collup) state.collective = Math.min(1, state.collective + dt * 1.0);
-  if (keys.control || btnState.colldn) state.collective = Math.max(0, state.collective - dt * 1.0);
+  if (keys.q || yawPadL) yawIn -= 1;
+  if (keys.e || yawPadR) yawIn += 1;
+
+  // Self-centering throttle → rate into collective
+  if (keys.shift) thrInput = Math.min(1, thrInput + dt * 3);
+  if (keys.control) thrInput = Math.max(-1, thrInput - dt * 3);
+  state.collective = THREE.MathUtils.clamp(state.collective + thrInput * dt * 1.35, 0, 1);
+
   if (keys.z || btnState.nacup) state.nacelle = Math.min(Math.PI / 2, state.nacelle + dt * 1.0);
   if (keys.x || btnState.nacdn) state.nacelle = Math.max(0, state.nacelle - dt * 1.0);
   cycP = THREE.MathUtils.clamp(cycP, -1, 1);
@@ -366,9 +387,9 @@ function update(dt) {
   const apl = Math.cos(state.nacelle);
   const dmgFactor = 1 - state.damage * 0.55;
 
-  const pitchRate = (0.55 + hel * 0.45);
-  const rollRate = (0.75 + hel * 0.35);
-  const yawRate = (1.6 - apl * 0.9);
+  const pitchRate = (0.55 + hel * 0.45) * sensMul;
+  const rollRate = (0.75 + hel * 0.35) * sensMul;
+  const yawRate = (1.6 - apl * 0.9) * sensMul;
 
   state.pitch += cycP * pitchRate * dt;
   state.roll += cycR * rollRate * dt;
@@ -388,7 +409,6 @@ function update(dt) {
     state.fuel = Math.max(0, state.fuel - dt * burn);
   }
 
-  // Wind drifts slowly
   windTimer += dt;
   if (windTimer > 8) {
     windTimer = 0;
@@ -421,7 +441,6 @@ function update(dt) {
 
   const acc = thrustDir.multiplyScalar(thrustMag);
   acc.y -= 9.8;
-  // Wind force
   acc.addScaledVector(wind, 0.9);
 
   const right = new THREE.Vector3().crossVectors(forward, up).normalize();
@@ -436,7 +455,6 @@ function update(dt) {
   state.vel.multiplyScalar(0.988);
   state.pos.add(state.vel.clone().multiplyScalar(dt));
 
-  // Crash / hard landing damage
   const wasAirborne = !state.onGround;
   if (state.pos.y < 2.8) {
     const impact = -lastVy;
@@ -456,12 +474,10 @@ function update(dt) {
   } else state.onGround = false;
   lastVy = state.vel.y;
 
-  // Lights
   const lightPower = (state.pos.y < 18 || state.onGround) ? 12 : 0;
   lightL.intensity = lightPower;
   lightR.intensity = lightPower;
 
-  // Hoist visible when low near target (goto phase)
   const distToTarget = state.pos.distanceTo(mission.target);
   const showHoist = mission.phase === 'goto' && distToTarget < 45 && state.pos.y < 14;
   hoist.visible = showHoist || state.survivorAboard;
@@ -476,17 +492,15 @@ function update(dt) {
     hook.position.y = -1;
   }
 
-  // Detect pickup for audio
   if (mission.phase === 'return' && !state.survivorAboard) {
     state.survivorAboard = true;
     playPickup();
   }
   if (mission.phase === 'complete' && state.survivorAboard) {
     playSuccess();
-    state.survivorAboard = false; // play once
+    state.survivorAboard = false;
   }
 
-  // Dust
   const dustAttr = dust.geometry.attributes.position;
   const nearGround = state.pos.y < 14 && state.collective > 0.25 && state.rotorRpm > 0.4;
   for (let i = 0; i < dustCount; i++) {
@@ -506,8 +520,6 @@ function update(dt) {
   dustAttr.needsUpdate = true;
   dust.material.opacity = nearGround ? 0.55 : 0.05;
 
-  // Rain (always light weather for atmosphere)
-  rain.visible = true;
   const rainAttr = rain.geometry.attributes.position;
   for (let i = 0; i < rainCount; i++) {
     rainAttr.array[i * 3 + 1] -= (18 + Math.random() * 12) * dt;
@@ -527,10 +539,8 @@ function update(dt) {
   const spin = state.rotorRpm * 45 * dt;
   [...nacL.userData.blades, ...nacR.userData.blades].forEach(b => b.rotation.x += spin);
 
-  // Mission
   mission.update(state.pos, state.onGround, state.fuel);
 
-  // Compass needle → target
   const dx = mission.target.x - state.pos.x;
   const dz = mission.target.z - state.pos.z;
   const bearing = Math.atan2(dx, dz);
@@ -538,7 +548,6 @@ function update(dt) {
   document.getElementById('compass-needle').style.transform =
     `translateX(-50%) rotate(${THREE.MathUtils.radToDeg(rel)}deg)`;
 
-  // Camera
   const look = state.pos.clone();
   if (camMode === 0) {
     const back = new THREE.Vector3(Math.sin(state.yaw + camOffset.x), 0.35 + camOffset.y, Math.cos(state.yaw + camOffset.x)).multiplyScalar(-camDist);
@@ -552,7 +561,6 @@ function update(dt) {
     camera.lookAt(look);
   }
 
-  // HUD
   document.getElementById('alt').textContent = Math.round(state.pos.y * 3.28);
   document.getElementById('spd').textContent = Math.round(state.vel.length() * 1.94);
   document.getElementById('nac').textContent = Math.round(THREE.MathUtils.radToDeg(state.nacelle)) + '°';
@@ -562,7 +570,6 @@ function update(dt) {
 
   document.getElementById('endBtns').style.display = (mission.done || failed) ? 'block' : 'none';
 
-  // Audio
   updateAudio(state.rotorRpm, state.vel.length(), state.collective);
 }
 
