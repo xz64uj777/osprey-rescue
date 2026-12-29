@@ -4,35 +4,40 @@
 
 ## Play
 
-Open `index.html` (needs a local server for ES modules) or enable **GitHub Pages** on this repo (Settings → Pages → Deploy from `main`).
+GitHub Pages is deployed via **Actions** (`.github/workflows/pages.yml`).  
+After the workflow runs: `https://xz64uj777.github.io/osprey-rescue/`
+
+Locally: serve the folder (ES modules need a server).
+
+## Features
+
+- Tilt / stick flight with nacelle tilt (HELI → PLANE)
+- 3 rescue missions + score (fuel + time)
+- Compass to target
+- Hoist cable when close for pickup
+- Wind drift + light rain
+- Hard-landing damage (DMG meter; 100% = fail)
+- Rotor / wind audio + success/fail tones
+- Landing lights, rotor wash dust
 
 ## Structure
 
 ```
-index.html          # shell + UI
+index.html
 js/
-  main.js           # scene, flight, input, loop
-  mission.js        # mission definitions + state machine
-LICENSE             # MIT
-.gitignore
+  main.js      # scene, flight, visuals, loop
+  mission.js   # missions + score
+  audio.js     # Web Audio
+.github/workflows/pages.yml
+LICENSE        # MIT
 ```
-
-## Missions
-
-1. Coastal Boat Rescue  
-2. Shore Extraction  
-3. Distant Vessel  
-
-Flow: brief → fly to target → pickup → return to pad → score (fuel + time bonus) → **Restart** or **Next Mission**.
 
 ## Controls
 
-- **Tilt** (after Enable Tilt) or on-screen stick  
-- THR +/- collective  
-- NAC ↑↓ nacelle tilt (heli ↔ plane)  
-- YAW L/R  
-- Pinch zoom, drag orbit  
-- `C` cycles camera modes (desktop)  
+- **Tilt** (Enable Tilt) or stick  
+- THR +/- · NAC ↑↓ · YAW L/R  
+- Pinch zoom · drag orbit  
+- `C` camera modes  
 
 ## License
 
