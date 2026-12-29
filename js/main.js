@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createMissionManager } from './mission.js';
+import { startAudio, updateAudio, playSuccess, playFail, playPickup } from './audio.js';
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x1a2438);
@@ -95,7 +96,7 @@ pad.add(ring);
 pad.position.set(0, 0.25, 0);
 scene.add(pad);
 
-// Targets (boats / markers)
+// Targets
 function makeBoat(x, y, z) {
   const g = new THREE.Group();
   g.add(new THREE.Mesh(new THREE.BoxGeometry(9, 1.4, 3.4), new THREE.MeshStandardMaterial({ color: 0x5a4a38 })));
@@ -106,9 +107,9 @@ function makeBoat(x, y, z) {
   scene.add(g);
   return g;
 }
-const boat1 = makeBoat(-320, 1.4, 220);
-const shoreMarker = makeBoat(180, 2.5, -280);
-const farBoat = makeBoat(-520, 1.4, 410);
+makeBoat(-320, 1.4, 220);
+makeBoat(180, 2.5, -280);
+makeBoat(-520, 1.4, 410);
 
 // Osprey
 const osprey = new THREE.Group();
@@ -162,7 +163,24 @@ osprey.position.set(0, 4, 0);
 osprey.castShadow = true;
 scene.add(osprey);
 
-// Dust / rotor wash
+// Hoist cable + survivor marker
+const hoist = new THREE.Group();
+const cable = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.04, 0.04, 1, 6),
+  new THREE.MeshStandardMaterial({ color: 0x888888, metalness: 0.6, roughness: 0.4 })
+);
+cable.position.y = -0.5;
+hoist.add(cable);
+const hook = new THREE.Mesh(
+  new THREE.SphereGeometry(0.25, 8, 8),
+  new THREE.MeshStandardMaterial({ color: 0xd4a84a, emissive: 0x5a4010, emissiveIntensity: 0.4 })
+);
+hook.position.y = -1;
+hoist.add(hook);
+hoist.visible = false;
+osprey.add(hoist);
+
+// Dust
 const dustCount = 80;
 const dustGeo = new THREE.BufferGeometry();
 const dustPos = new Float32Array(dustCount * 3);
@@ -177,6 +195,26 @@ const dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({
 }));
 scene.add(dust);
 
+// Light rain particles
+const rainCount = 400;
+const rainGeo = new THREE.BufferGeometry();
+const rainPos = new Float32Array(rainCount * 3);
+for (let i = 0; i < rainCount; i++) {
+  rainPos[i * 3] = (Math.random() - 0.5) * 200;
+  rainPos[i * 3 + 1] = Math.random() * 80;
+  rainPos[i * 3 + 2] = (Math.random() - 0.5) * 200;
+}
+rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
+const rain = new THREE.Points(rainGeo, new THREE.PointsMaterial({
+  color: 0xa0c0d0, size: 0.35, transparent: true, opacity: 0.35, depthWrite: false
+}));
+rain.visible = false;
+scene.add(rain);
+
+// Wind (changes slowly)
+const wind = new THREE.Vector3(1.2, 0, 0.6);
+let windTimer = 0;
+
 // Flight state
 const state = {
   pos: new THREE.Vector3(0, 4, 0),
@@ -186,7 +224,9 @@ const state = {
   collective: 0,
   rotorRpm: 0,
   fuel: 1,
-  onGround: true
+  damage: 0,
+  onGround: true,
+  survivorAboard: false
 };
 
 let tiltX = 0, tiltY = 0, stickX = 0, stickY = 0;
@@ -196,8 +236,9 @@ const btnState = { collup: false, colldn: false, nacup: false, nacdn: false, yaw
 const keys = {};
 const clock = new THREE.Clock();
 let tiltEnabled = false;
+let lastVy = 0;
+let failed = false;
 
-// Mission manager
 const setMissionText = (t) => { document.getElementById('mission').textContent = t; };
 const mission = createMissionManager(setMissionText);
 
@@ -209,10 +250,22 @@ function resetAircraft() {
   state.collective = 0;
   state.rotorRpm = 0;
   state.fuel = 1;
+  state.damage = 0;
   state.onGround = true;
+  state.survivorAboard = false;
+  failed = false;
+  hoist.visible = false;
 }
 
-// Input
+// Audio unlock on first interaction
+function unlockAudio() {
+  startAudio();
+  document.body.removeEventListener('touchstart', unlockAudio);
+  document.body.removeEventListener('click', unlockAudio);
+}
+document.body.addEventListener('touchstart', unlockAudio, { once: true });
+document.body.addEventListener('click', unlockAudio, { once: true });
+
 function requestOrient() {
   const enable = () => {
     addEventListener('deviceorientation', e => {
@@ -250,7 +303,7 @@ stick.addEventListener('touchend', () => { stickX = stickY = 0; knob.style.left 
 });
 
 document.getElementById('btnNext').addEventListener('click', () => {
-  if (mission.done) {
+  if (mission.done || failed) {
     resetAircraft();
     mission.next();
   }
@@ -288,6 +341,11 @@ addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
 addEventListener('keydown', e => { if (e.key === 'c') camMode = (camMode + 1) % 3; });
 
 function update(dt) {
+  if (failed) {
+    document.getElementById('endBtns').style.display = 'block';
+    return;
+  }
+
   let cycP = (tiltEnabled ? tiltY : 0) + stickY;
   let cycR = (tiltEnabled ? tiltX : 0) + stickX;
   let yawIn = 0;
@@ -306,6 +364,7 @@ function update(dt) {
 
   const hel = Math.sin(state.nacelle);
   const apl = Math.cos(state.nacelle);
+  const dmgFactor = 1 - state.damage * 0.55;
 
   const pitchRate = (0.55 + hel * 0.45);
   const rollRate = (0.75 + hel * 0.35);
@@ -325,8 +384,16 @@ function update(dt) {
   state.rotorRpm = Math.min(1, state.rotorRpm + dt * 0.7);
 
   if (state.collective > 0.05) {
-    const burn = 0.005 + state.collective * 0.006 + apl * 0.004;
+    const burn = (0.005 + state.collective * 0.006 + apl * 0.004) * (1 + state.damage * 0.4);
     state.fuel = Math.max(0, state.fuel - dt * burn);
+  }
+
+  // Wind drifts slowly
+  windTimer += dt;
+  if (windTimer > 8) {
+    windTimer = 0;
+    wind.x = 0.4 + Math.random() * 1.6;
+    wind.z = (Math.random() - 0.5) * 1.4;
   }
 
   let groundEffect = 0;
@@ -334,7 +401,7 @@ function update(dt) {
     groundEffect = (1 - state.pos.y / 12) * state.collective * hel * 8;
   }
 
-  const thrustMag = (state.collective * 42 * state.rotorRpm + groundEffect) * (state.fuel > 0 ? 1 : 0.15);
+  const thrustMag = (state.collective * 42 * state.rotorRpm + groundEffect) * dmgFactor * (state.fuel > 0 ? 1 : 0.15);
 
   const forward = new THREE.Vector3(
     Math.sin(state.yaw) * Math.cos(state.pitch),
@@ -354,6 +421,8 @@ function update(dt) {
 
   const acc = thrustDir.multiplyScalar(thrustMag);
   acc.y -= 9.8;
+  // Wind force
+  acc.addScaledVector(wind, 0.9);
 
   const right = new THREE.Vector3().crossVectors(forward, up).normalize();
   const sideVel = state.vel.dot(right);
@@ -367,16 +436,55 @@ function update(dt) {
   state.vel.multiplyScalar(0.988);
   state.pos.add(state.vel.clone().multiplyScalar(dt));
 
+  // Crash / hard landing damage
+  const wasAirborne = !state.onGround;
   if (state.pos.y < 2.8) {
+    const impact = -lastVy;
     state.pos.y = 2.8;
     state.vel.y = Math.max(0, state.vel.y * -0.25);
     state.onGround = true;
+    if (wasAirborne && impact > 8) {
+      const hit = Math.min(0.45, (impact - 8) * 0.04);
+      state.damage = Math.min(1, state.damage + hit);
+      if (state.damage >= 1) {
+        failed = true;
+        setMissionText('Aircraft destroyed\nRestart or Next Mission');
+        playFail();
+      }
+    }
     if (state.collective < 0.25) { state.vel.x *= 0.92; state.vel.z *= 0.92; }
   } else state.onGround = false;
+  lastVy = state.vel.y;
 
+  // Lights
   const lightPower = (state.pos.y < 18 || state.onGround) ? 12 : 0;
   lightL.intensity = lightPower;
   lightR.intensity = lightPower;
+
+  // Hoist visible when low near target (goto phase)
+  const distToTarget = state.pos.distanceTo(mission.target);
+  const showHoist = mission.phase === 'goto' && distToTarget < 45 && state.pos.y < 14;
+  hoist.visible = showHoist || state.survivorAboard;
+  if (showHoist) {
+    const len = Math.max(1, state.pos.y - 2);
+    cable.scale.y = len;
+    cable.position.y = -len / 2;
+    hook.position.y = -len;
+  } else if (state.survivorAboard) {
+    cable.scale.y = 1;
+    cable.position.y = -0.5;
+    hook.position.y = -1;
+  }
+
+  // Detect pickup for audio
+  if (mission.phase === 'return' && !state.survivorAboard) {
+    state.survivorAboard = true;
+    playPickup();
+  }
+  if (mission.phase === 'complete' && state.survivorAboard) {
+    playSuccess();
+    state.survivorAboard = false; // play once
+  }
 
   // Dust
   const dustAttr = dust.geometry.attributes.position;
@@ -398,14 +506,37 @@ function update(dt) {
   dustAttr.needsUpdate = true;
   dust.material.opacity = nearGround ? 0.55 : 0.05;
 
+  // Rain (always light weather for atmosphere)
+  rain.visible = true;
+  const rainAttr = rain.geometry.attributes.position;
+  for (let i = 0; i < rainCount; i++) {
+    rainAttr.array[i * 3 + 1] -= (18 + Math.random() * 12) * dt;
+    rainAttr.array[i * 3] += wind.x * 2 * dt;
+    rainAttr.array[i * 3 + 2] += wind.z * 2 * dt;
+    if (rainAttr.array[i * 3 + 1] < 0) {
+      rainAttr.array[i * 3] = state.pos.x + (Math.random() - 0.5) * 160;
+      rainAttr.array[i * 3 + 1] = 40 + Math.random() * 40;
+      rainAttr.array[i * 3 + 2] = state.pos.z + (Math.random() - 0.5) * 160;
+    }
+  }
+  rainAttr.needsUpdate = true;
+
   osprey.position.copy(state.pos);
   osprey.rotation.set(state.pitch, state.yaw, state.roll, 'YXZ');
   nacL.rotation.x = nacR.rotation.x = state.nacelle - Math.PI / 2;
   const spin = state.rotorRpm * 45 * dt;
   [...nacL.userData.blades, ...nacR.userData.blades].forEach(b => b.rotation.x += spin);
 
-  // Mission update
+  // Mission
   mission.update(state.pos, state.onGround, state.fuel);
+
+  // Compass needle → target
+  const dx = mission.target.x - state.pos.x;
+  const dz = mission.target.z - state.pos.z;
+  const bearing = Math.atan2(dx, dz);
+  const rel = bearing - state.yaw;
+  document.getElementById('compass-needle').style.transform =
+    `translateX(-50%) rotate(${THREE.MathUtils.radToDeg(rel)}deg)`;
 
   // Camera
   const look = state.pos.clone();
@@ -421,14 +552,18 @@ function update(dt) {
     camera.lookAt(look);
   }
 
+  // HUD
   document.getElementById('alt').textContent = Math.round(state.pos.y * 3.28);
   document.getElementById('spd').textContent = Math.round(state.vel.length() * 1.94);
   document.getElementById('nac').textContent = Math.round(THREE.MathUtils.radToDeg(state.nacelle)) + '°';
   document.getElementById('mode').textContent = state.nacelle > 1.15 ? 'HELI' : state.nacelle > 0.35 ? 'CONV' : 'PLANE';
   document.getElementById('fuel').textContent = Math.round(state.fuel * 100);
+  document.getElementById('dmg').textContent = Math.round(state.damage * 100);
 
-  // Show Restart + Next when mission complete
-  document.getElementById('endBtns').style.display = mission.done ? 'block' : 'none';
+  document.getElementById('endBtns').style.display = (mission.done || failed) ? 'block' : 'none';
+
+  // Audio
+  updateAudio(state.rotorRpm, state.vel.length(), state.collective);
 }
 
 function loop() {
