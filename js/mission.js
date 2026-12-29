@@ -36,17 +36,21 @@ export function createMissionManager(setText) {
   let phase = 'brief'; // brief | goto | return | complete
   let target = new THREE.Vector3();
   let done = false;
+  let startTime = 0;
+  let lastScore = 0;
 
   function load(i) {
     index = ((i % MISSIONS.length) + MISSIONS.length) % MISSIONS.length;
     const m = MISSIONS[index];
     phase = 'brief';
     done = false;
+    lastScore = 0;
     target.set(m.target.x, m.target.y, m.target.z);
     setText(`${m.title}\n${m.brief}`);
     setTimeout(() => {
       if (phase === 'brief') {
         phase = 'goto';
+        startTime = performance.now();
         setText(`Rescue the target · ${m.title}`);
       }
     }, 2200);
@@ -67,8 +71,12 @@ export function createMissionManager(setText) {
     if (phase === 'return' && d < m.returnRadius && onGround) {
       phase = 'complete';
       done = true;
+      const elapsed = (performance.now() - startTime) / 1000;
       const fuelLeft = Math.round(fuel * 100);
-      setText(`Mission complete · Fuel ${fuelLeft}%\nTap Next for next mission`);
+      // Score: fuel remaining + time bonus (faster = higher)
+      const timeBonus = Math.max(0, Math.round(120 - elapsed));
+      lastScore = fuelLeft + timeBonus;
+      setText(`Mission complete\nFuel ${fuelLeft}% · Time ${elapsed.toFixed(0)}s · Score ${lastScore}`);
     }
   }
 
@@ -87,6 +95,7 @@ export function createMissionManager(setText) {
     get target() { return target; },
     get done() { return done; },
     get current() { return MISSIONS[index]; },
+    get score() { return lastScore; },
     update,
     next,
     restart,
