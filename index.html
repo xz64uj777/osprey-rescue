@@ -12,10 +12,11 @@ canvas { display:block; width:100%; height:100%; }
 #hud { position:absolute; top:env(safe-area-inset-top,12px); left:12px; color:#f1f1ef; font-size:13px; pointer-events:none; text-shadow:0 1px 4px #000; line-height:1.4; }
 #mission { position:absolute; top:calc(env(safe-area-inset-top,12px) + 48px); left:50%; transform:translateX(-50%); color:#d4a84a; font-size:15px; font-weight:600; pointer-events:none; text-align:center; text-shadow:0 1px 4px #000; max-width:88%; }
 #ui { position:absolute; bottom:env(safe-area-inset-bottom,8px); left:0; right:0; pointer-events:none; }
-button { pointer-events:auto; background:rgba(11,18,32,0.75); color:#f1f1ef; border:1px solid #4ecdc4; border-radius:10px; padding:12px 16px; font-size:15px; margin:4px; backdrop-filter:blur(4px); }
-#stick { position:absolute; bottom:110px; left:18px; width:130px; height:130px; border:2px solid #4ecdc4; border-radius:50%; pointer-events:auto; background:rgba(11,18,32,0.35); }
-#stick-knob { position:absolute; width:46px; height:46px; background:#d4a84a; border-radius:50%; left:42px; top:42px; box-shadow:0 2px 6px rgba(0,0,0,0.4); }
+button { pointer-events:auto; background:rgba(11,18,32,0.78); color:#f1f1ef; border:1px solid #4ecdc4; border-radius:10px; padding:11px 14px; font-size:14px; margin:3px; backdrop-filter:blur(4px); }
+#stick { position:absolute; bottom:120px; left:16px; width:120px; height:120px; border:2px solid #4ecdc4; border-radius:50%; pointer-events:auto; background:rgba(11,18,32,0.4); }
+#stick-knob { position:absolute; width:42px; height:42px; background:#d4a84a; border-radius:50%; left:39px; top:39px; box-shadow:0 2px 6px rgba(0,0,0,0.4); }
 #zoom { position:absolute; top:env(safe-area-inset-top,12px); right:12px; color:#c9d0d8; font-size:12px; pointer-events:none; }
+#tiltBtn { position:absolute; top:env(safe-area-inset-top,12px); left:50%; transform:translateX(-50%); z-index:10; padding:10px 18px; font-size:14px; background:rgba(11,18,32,0.9); border:1px solid #d4a84a; color:#d4a84a; border-radius:10px; }
 </style>
 <script type="importmap">
 {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js"}}
@@ -25,6 +26,7 @@ button { pointer-events:auto; background:rgba(11,18,32,0.75); color:#f1f1ef; bor
 <div id="hud">ALT <span id="alt">0</span> ft &nbsp; SPD <span id="spd">0</span> kt<br>NAC <span id="nac">90°</span> &nbsp; <span id="mode">HELI</span> &nbsp; FUEL <span id="fuel">100</span>%</div>
 <div id="mission">Tilt to fly · Rescue the boat</div>
 <div id="zoom">Zoom 22</div>
+<button id="tiltBtn">Enable Tilt</button>
 <div id="ui">
   <div id="stick"><div id="stick-knob"></div></div>
   <div style="position:absolute; bottom:16px; right:10px; text-align:right;">
@@ -129,14 +131,22 @@ scene.add(boat);
 
 // Osprey
 const osprey = new THREE.Group();
-const body = new THREE.MeshStandardMaterial({color:0x9aa8b0, roughness:0.55, metalness:0.35});
+const bodyMat = new THREE.MeshStandardMaterial({color:0x9aa8b0, roughness:0.55, metalness:0.35});
 const dark = new THREE.MeshStandardMaterial({color:0x2e343c, roughness:0.45, metalness:0.2});
-osprey.add(new THREE.Mesh(new THREE.BoxGeometry(2.4,2.6,15), body).translateZ(1.2));
-const nose = new THREE.Mesh(new THREE.CylinderGeometry(1.0,1.15,3.2,16), body);
+osprey.add(new THREE.Mesh(new THREE.BoxGeometry(2.4,2.6,15), bodyMat).translateZ(1.2));
+const nose = new THREE.Mesh(new THREE.CylinderGeometry(1.0,1.15,3.2,16), bodyMat);
 nose.rotation.x=Math.PI/2; nose.position.set(0,0.15,9.2); osprey.add(nose);
-osprey.add(new THREE.Mesh(new THREE.BoxGeometry(17.5,0.45,2.4), body).translateY(1.3));
-const tail = new THREE.Mesh(new THREE.BoxGeometry(0.35,3.2,1.4), body); tail.position.set(0,2.0,-7); osprey.add(tail);
-osprey.add(new THREE.Mesh(new THREE.BoxGeometry(4.4,0.22,0.9), body).translateY(2.8).translateZ(-7.2));
+osprey.add(new THREE.Mesh(new THREE.BoxGeometry(17.5,0.45,2.4), bodyMat).translateY(1.3));
+const tail = new THREE.Mesh(new THREE.BoxGeometry(0.35,3.2,1.4), bodyMat); tail.position.set(0,2.0,-7); osprey.add(tail);
+osprey.add(new THREE.Mesh(new THREE.BoxGeometry(4.4,0.22,0.9), bodyMat).translateY(2.8).translateZ(-7.2));
+
+// Landing lights
+const lightL = new THREE.PointLight(0xfff0c0, 0, 40, 2);
+lightL.position.set(-1.2, -0.6, 8.5);
+osprey.add(lightL);
+const lightR = new THREE.PointLight(0xfff0c0, 0, 40, 2);
+lightR.position.set(1.2, -0.6, 8.5);
+osprey.add(lightR);
 
 function makeNacelle(side){
   const g = new THREE.Group();
@@ -163,6 +173,21 @@ osprey.position.set(0,4,0);
 osprey.castShadow=true;
 scene.add(osprey);
 
+// Rotor wash / dust particles
+const dustCount = 80;
+const dustGeo = new THREE.BufferGeometry();
+const dustPos = new Float32Array(dustCount * 3);
+const dustVel = [];
+for(let i=0;i<dustCount;i++){
+  dustPos[i*3] = 0; dustPos[i*3+1] = -10; dustPos[i*3+2] = 0;
+  dustVel.push(new THREE.Vector3());
+}
+dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
+const dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({
+  color: 0xc2b280, size: 1.8, transparent: true, opacity: 0.55, depthWrite: false
+}));
+scene.add(dust);
+
 // State
 const state = { pos:new THREE.Vector3(0,4,0), vel:new THREE.Vector3(), pitch:0, roll:0, yaw:0, nacelle:Math.PI/2, collective:0, rotorRpm:0, fuel:1, onGround:true };
 let tiltX=0, tiltY=0, stickX=0, stickY=0, camDist=22, camOffset=new THREE.Vector2(), camMode=0, lastPinch=0, touches=[];
@@ -170,20 +195,30 @@ const btnState={collup:false,colldn:false,nacup:false,nacdn:false,yawl:false,yaw
 const keys={};
 const clock=new THREE.Clock();
 const mission={phase:'goto', target:boat.position.clone(), done:false};
+let tiltEnabled = false;
 
 function requestOrient(){
-  if(typeof DeviceOrientationEvent!=='undefined' && DeviceOrientationEvent.requestPermission){
-    DeviceOrientationEvent.requestPermission().then(s=>{ if(s==='granted') addEventListener('deviceorientation', e=>{ tiltX=THREE.MathUtils.clamp((e.gamma||0)/28,-1,1); tiltY=THREE.MathUtils.clamp((e.beta||0)/38,-1,1); }); }).catch(()=>{});
-  } else addEventListener('deviceorientation', e=>{ tiltX=THREE.MathUtils.clamp((e.gamma||0)/28,-1,1); tiltY=THREE.MathUtils.clamp((e.beta||0)/38,-1,1); });
+  const enable = () => {
+    addEventListener('deviceorientation', e=>{
+      tiltX = THREE.MathUtils.clamp((e.gamma||0)/28, -1, 1);
+      tiltY = THREE.MathUtils.clamp((e.beta||0)/38, -1, 1);
+    });
+    tiltEnabled = true;
+    document.getElementById('tiltBtn').style.display = 'none';
+  };
+  if(typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission){
+    DeviceOrientationEvent.requestPermission().then(s=>{ if(s==='granted') enable(); }).catch(()=>{});
+  } else {
+    enable();
+  }
 }
-requestOrient();
-const perm=document.createElement('button'); perm.textContent='Enable Tilt'; perm.style.cssText='position:absolute;top:env(safe-area-inset-top,12px);left:50%;transform:translateX(-50%);z-index:10;'; perm.onclick=requestOrient; document.body.appendChild(perm);
+document.getElementById('tiltBtn').onclick = requestOrient;
 
 const stick=document.getElementById('stick'), knob=document.getElementById('stick-knob');
-function setStick(x,y){ const r=stick.getBoundingClientRect(); stickX=THREE.MathUtils.clamp((x-r.left-65)/52,-1,1); stickY=THREE.MathUtils.clamp((y-r.top-65)/52,-1,1); knob.style.left=(42+stickX*42)+'px'; knob.style.top=(42+stickY*42)+'px'; }
+function setStick(x,y){ const r=stick.getBoundingClientRect(); stickX=THREE.MathUtils.clamp((x-r.left-60)/48,-1,1); stickY=THREE.MathUtils.clamp((y-r.top-60)/48,-1,1); knob.style.left=(39+stickX*39)+'px'; knob.style.top=(39+stickY*39)+'px'; }
 stick.addEventListener('touchstart',e=>{e.preventDefault();setStick(e.touches[0].clientX,e.touches[0].clientY);});
 stick.addEventListener('touchmove',e=>{e.preventDefault();setStick(e.touches[0].clientX,e.touches[0].clientY);});
-stick.addEventListener('touchend',()=>{stickX=stickY=0;knob.style.left='42px';knob.style.top='42px';});
+stick.addEventListener('touchend',()=>{stickX=stickY=0;knob.style.left='39px';knob.style.top='39px';});
 
 ['btnCollUp','btnCollDn','btnNacUp','btnNacDn','btnYawL','btnYawR'].forEach(id=>{
   const k=id.replace('btn','').toLowerCase(), el=document.getElementById(id);
@@ -195,7 +230,7 @@ stick.addEventListener('touchend',()=>{stickX=stickY=0;knob.style.left='42px';kn
 renderer.domElement.addEventListener('touchstart',e=>{ touches=Array.from(e.touches); if(touches.length===2) lastPinch=Math.hypot(touches[0].clientX-touches[1].clientX,touches[0].clientY-touches[1].clientY); });
 renderer.domElement.addEventListener('touchmove',e=>{
   e.preventDefault(); touches=Array.from(e.touches);
-  if(touches.length===1 && !e.target.closest('#ui,#stick')){
+  if(touches.length===1 && !e.target.closest('#ui,#stick,#tiltBtn')){
     const dx=touches[0].clientX-(touches.prevX||touches[0].clientX), dy=touches[0].clientY-(touches.prevY||touches[0].clientY);
     camOffset.x-=dx*0.004; camOffset.y=THREE.MathUtils.clamp(camOffset.y-dy*0.004,-0.45,0.7);
     touches.prevX=touches[0].clientX; touches.prevY=touches[0].clientY;
@@ -212,7 +247,9 @@ addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
 addEventListener('keydown',e=>{ if(e.key==='c') camMode=(camMode+1)%3; });
 
 function update(dt){
-  let cycP=tiltY+stickY, cycR=tiltX+stickX, yawIn=0;
+  let cycP = (tiltEnabled ? tiltY : 0) + stickY;
+  let cycR = (tiltEnabled ? tiltX : 0) + stickX;
+  let yawIn=0;
   if(keys.w||keys.arrowup) cycP+=1; if(keys.s||keys.arrowdown) cycP-=1;
   if(keys.a||keys.arrowleft) cycR-=1; if(keys.d||keys.arrowright) cycR+=1;
   if(keys.q||btnState.yawl) yawIn-=1; if(keys.e||btnState.yawr) yawIn+=1;
@@ -222,14 +259,13 @@ function update(dt){
   if(keys.x||btnState.nacdn) state.nacelle=Math.max(0,state.nacelle-dt*1.0);
   cycP=THREE.MathUtils.clamp(cycP,-1,1); cycR=THREE.MathUtils.clamp(cycR,-1,1);
 
-  // --- improved flight model (no more drifting yaw) ---
-  const hel = Math.sin(state.nacelle);      // 1 = pure heli
-  const apl = Math.cos(state.nacelle);      // 1 = pure airplane
+  const hel = Math.sin(state.nacelle);
+  const apl = Math.cos(state.nacelle);
 
   // Control rates
   const pitchRate = (0.55 + hel * 0.45);
   const rollRate  = (0.75 + hel * 0.35);
-  const yawRate   = (1.6 - apl * 0.9);      // less pure-yaw authority in airplane mode
+  const yawRate   = (1.6 - apl * 0.9);
 
   state.pitch += cycP * pitchRate * dt;
   state.roll  += cycR * rollRate  * dt;
@@ -239,16 +275,28 @@ function update(dt){
   state.pitch = THREE.MathUtils.clamp(state.pitch, -0.7, 0.7);
   state.roll  = THREE.MathUtils.clamp(state.roll,  -0.85, 0.85);
 
-  // Natural damping (heavier on roll)
-  state.pitch *= Math.pow(0.93, dt * 60);
-  state.roll  *= Math.pow(0.86, dt * 60);
+  // Natural damping + auto-stabilize in pure heli mode
+  const stab = hel * 0.12;
+  state.pitch *= Math.pow(0.93 - stab, dt * 60);
+  state.roll  *= Math.pow(0.86 - stab * 0.8, dt * 60);
 
   // Rotor spin-up
   state.rotorRpm = Math.min(1, state.rotorRpm + dt * 0.7);
-  if (state.collective > 0.05) state.fuel = Math.max(0, state.fuel - dt * 0.007);
 
-  // Thrust direction (body axes → world)
-  const thrustMag = state.collective * 42 * state.rotorRpm * (state.fuel > 0 ? 1 : 0.15);
+  // Better fuel burn: higher in plane mode + high collective
+  if (state.collective > 0.05) {
+    const burn = 0.005 + state.collective * 0.006 + apl * 0.004;
+    state.fuel = Math.max(0, state.fuel - dt * burn);
+  }
+
+  // Ground effect (extra lift when low + collective)
+  let groundEffect = 0;
+  if (state.pos.y < 12 && state.collective > 0.2) {
+    groundEffect = (1 - state.pos.y / 12) * state.collective * hel * 8;
+  }
+
+  // Thrust direction
+  const thrustMag = (state.collective * 42 * state.rotorRpm + groundEffect) * (state.fuel > 0 ? 1 : 0.15);
 
   const forward = new THREE.Vector3(
     Math.sin(state.yaw) * Math.cos(state.pitch),
@@ -262,28 +310,25 @@ function update(dt){
     -Math.sin(state.roll) * Math.sin(state.yaw)
   );
 
-  // Blend heli lift vs airplane thrust
   const thrustDir = new THREE.Vector3()
-    .addScaledVector(up, hel)           // rotor lift
-    .addScaledVector(forward, apl)      // propeller thrust
+    .addScaledVector(up, hel)
+    .addScaledVector(forward, apl)
     .normalize();
 
   const acc = thrustDir.multiplyScalar(thrustMag);
   acc.y -= 9.8;
 
-  // Critical: strong sideslip / lateral damping — kills the drifting feel
+  // Sideslip damping
   const right = new THREE.Vector3().crossVectors(forward, up).normalize();
   const sideVel = state.vel.dot(right);
-
-  // Damp sideways velocity hard (especially in airplane mode)
   const lateralDamp = 2.8 + apl * 3.5;
   acc.addScaledVector(right, -sideVel * lateralDamp);
 
-  // Slight coordinated-turn assist from bank
+  // Coordinated turn assist
   const turnAssist = state.roll * (0.9 + apl * 1.4);
   state.yaw += turnAssist * dt * 0.55;
 
-  // Drag (more in airplane mode)
+  // Drag
   const drag = 0.32 + apl * 0.22;
   acc.sub(state.vel.clone().multiplyScalar(drag));
 
@@ -291,8 +336,38 @@ function update(dt){
   state.vel.multiplyScalar(0.988);
   state.pos.add(state.vel.clone().multiplyScalar(dt));
 
-  if(state.pos.y<2.8){ state.pos.y=2.8; state.vel.y=Math.max(0,state.vel.y*-0.25); state.onGround=true; if(state.collective<0.25){state.vel.x*=0.92;state.vel.z*=0.92;} }
-  else state.onGround=false;
+  if(state.pos.y<2.8){
+    state.pos.y=2.8;
+    state.vel.y=Math.max(0,state.vel.y*-0.25);
+    state.onGround=true;
+    if(state.collective<0.25){state.vel.x*=0.92;state.vel.z*=0.92;}
+  } else state.onGround=false;
+
+  // Landing lights (on when low or on ground)
+  const lightPower = (state.pos.y < 18 || state.onGround) ? 12 : 0;
+  lightL.intensity = lightPower;
+  lightR.intensity = lightPower;
+
+  // Rotor wash / dust
+  const dustAttr = dust.geometry.attributes.position;
+  const nearGround = state.pos.y < 14 && state.collective > 0.25 && state.rotorRpm > 0.4;
+  for(let i=0;i<dustCount;i++){
+    if(nearGround && Math.random() < 0.08){
+      // spawn near aircraft
+      dustAttr.array[i*3]   = state.pos.x + (Math.random()-0.5)*18;
+      dustAttr.array[i*3+1] = 0.4 + Math.random()*1.2;
+      dustAttr.array[i*3+2] = state.pos.z + (Math.random()-0.5)*18;
+      dustVel[i].set((Math.random()-0.5)*6, 1+Math.random()*4, (Math.random()-0.5)*6);
+    } else {
+      dustAttr.array[i*3]   += dustVel[i].x * dt;
+      dustAttr.array[i*3+1] += dustVel[i].y * dt;
+      dustAttr.array[i*3+2] += dustVel[i].z * dt;
+      dustVel[i].y -= 6*dt;
+      if(dustAttr.array[i*3+1] < 0.2) dustAttr.array[i*3+1] = -20; // hide
+    }
+  }
+  dustAttr.needsUpdate = true;
+  dust.material.opacity = nearGround ? 0.55 : 0.05;
 
   osprey.position.copy(state.pos);
   osprey.rotation.set(state.pitch,state.yaw,state.roll,'YXZ');
