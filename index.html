@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="description" content="3D Osprey tiltrotor rescue game — phone tilt controls, dusk coastal scene, Three.js">
+<meta name="description" content="3D Osprey tiltrotor rescue game — stick controls, dusk coastal scene, Three.js">
 <meta property="og:title" content="Osprey Rescue">
 <meta property="og:description" content="Fly the Osprey. Rescue survivors. Return to pad.">
 <meta property="og:type" content="website">
@@ -16,18 +16,49 @@
 html, body { margin:0; padding:0; overflow:hidden; background:#0b1220; font-family:-apple-system,system-ui,sans-serif; touch-action:none; }
 canvas { display:block; width:100%; height:100%; }
 #hud { position:absolute; top:env(safe-area-inset-top,12px); left:12px; color:#f1f1ef; font-size:13px; pointer-events:none; text-shadow:0 1px 4px #000; line-height:1.4; }
-#mission { position:absolute; top:calc(env(safe-area-inset-top,12px) + 48px); left:50%; transform:translateX(-50%); color:#d4a84a; font-size:15px; font-weight:600; pointer-events:none; text-align:center; text-shadow:0 1px 4px #000; max-width:88%; white-space:pre-line; }
-#ui { position:absolute; bottom:env(safe-area-inset-bottom,8px); left:0; right:0; pointer-events:none; }
-button { pointer-events:auto; background:rgba(11,18,32,0.78); color:#f1f1ef; border:1px solid #4ecdc4; border-radius:10px; padding:11px 14px; font-size:14px; margin:3px; backdrop-filter:blur(4px); }
-#stick { position:absolute; bottom:120px; left:16px; width:120px; height:120px; border:2px solid #4ecdc4; border-radius:50%; pointer-events:auto; background:rgba(11,18,32,0.4); }
-#stick-knob { position:absolute; width:42px; height:42px; background:#d4a84a; border-radius:50%; left:39px; top:39px; box-shadow:0 2px 6px rgba(0,0,0,0.4); }
+#mission { position:absolute; top:calc(env(safe-area-inset-top,12px) + 52px); left:50%; transform:translateX(-50%); color:#d4a84a; font-size:15px; font-weight:600; pointer-events:none; text-align:center; text-shadow:0 1px 4px #000; max-width:70%; white-space:pre-line; }
+#ui { position:absolute; inset:0; pointer-events:none; }
+button { pointer-events:auto; background:rgba(11,18,32,0.78); color:#f1f1ef; border:1px solid #4ecdc4; border-radius:10px; padding:10px 12px; font-size:13px; margin:2px; backdrop-filter:blur(4px); }
+#stick { position:absolute; bottom:calc(env(safe-area-inset-bottom,8px) + 24px); left:70px; width:110px; height:110px; border:2px solid #4ecdc4; border-radius:50%; pointer-events:auto; background:rgba(11,18,32,0.4); }
+#stick-knob { position:absolute; width:40px; height:40px; background:#d4a84a; border-radius:50%; left:35px; top:35px; box-shadow:0 2px 6px rgba(0,0,0,0.4); }
 #zoom { position:absolute; top:env(safe-area-inset-top,12px); right:12px; color:#c9d0d8; font-size:12px; pointer-events:none; }
-#tiltBtn { position:absolute; top:env(safe-area-inset-top,12px); left:50%; transform:translateX(-50%); z-index:10; padding:10px 18px; font-size:14px; background:rgba(11,18,32,0.9); border:1px solid #d4a84a; color:#d4a84a; border-radius:10px; }
-#endBtns { display:none; position:absolute; bottom:calc(env(safe-area-inset-bottom,8px) + 155px); left:50%; transform:translateX(-50%); z-index:10; text-align:center; }
+#endBtns { display:none; position:absolute; bottom:calc(env(safe-area-inset-bottom,8px) + 150px); left:50%; transform:translateX(-50%); z-index:10; text-align:center; pointer-events:auto; }
 #endBtns button { margin:4px; padding:12px 18px; font-size:15px; background:rgba(11,18,32,0.9); border:1px solid #d4a84a; color:#d4a84a; border-radius:10px; }
 #compass { position:absolute; top:calc(env(safe-area-inset-top,12px) + 36px); right:12px; width:56px; height:56px; border:2px solid #4ecdc4; border-radius:50%; background:rgba(11,18,32,0.65); pointer-events:none; }
 #compass-needle { position:absolute; left:50%; top:8px; width:0; height:0; border-left:6px solid transparent; border-right:6px solid transparent; border-bottom:22px solid #d4a84a; transform-origin:50% 20px; transform:translateX(-50%) rotate(0deg); }
 #compass-label { position:absolute; bottom:4px; left:0; right:0; text-align:center; font-size:9px; color:#c9d0d8; }
+/* Edge yaw paddles */
+.yaw-pad {
+  position:absolute; top:20%; bottom:28%; width:52px; pointer-events:auto;
+  background:rgba(11,18,32,0.45); border:1px solid #4ecdc4; display:flex; align-items:center; justify-content:center;
+  color:#4ecdc4; font-size:12px; font-weight:700; letter-spacing:0.04em; user-select:none;
+}
+#yawL { left:0; border-radius:0 12px 12px 0; border-left:none; }
+#yawR { right:0; border-radius:12px 0 0 12px; border-right:none; }
+.yaw-pad.active { background:rgba(78,205,196,0.35); color:#fff; }
+/* Self-centering throttle */
+#thrTrack {
+  position:absolute; right:58px; bottom:calc(env(safe-area-inset-bottom,8px) + 24px);
+  width:44px; height:140px; border:2px solid #4ecdc4; border-radius:22px;
+  background:rgba(11,18,32,0.45); pointer-events:auto;
+}
+#thrKnob {
+  position:absolute; left:4px; width:32px; height:32px; border-radius:50%;
+  background:#d4a84a; top:54px; box-shadow:0 2px 6px rgba(0,0,0,0.4);
+}
+#thrLabel { position:absolute; bottom:-18px; left:0; right:0; text-align:center; font-size:10px; color:#c9d0d8; pointer-events:none; }
+/* Nacelle cluster */
+#nacBtns { position:absolute; right:58px; bottom:calc(env(safe-area-inset-bottom,8px) + 180px); text-align:center; pointer-events:auto; }
+/* Sensitivity options on HUD area */
+#opts {
+  position:absolute; top:env(safe-area-inset-top,12px); left:50%; transform:translateX(-50%);
+  display:flex; gap:6px; pointer-events:auto; z-index:5;
+}
+#opts button {
+  padding:6px 10px; font-size:11px; border-radius:8px; border:1px solid #4ecdc4;
+  background:rgba(11,18,32,0.85); color:#c9d0d8;
+}
+#opts button.on { border-color:#d4a84a; color:#d4a84a; }
 </style>
 <script type="importmap">
 {
@@ -38,24 +69,27 @@ button { pointer-events:auto; background:rgba(11,18,32,0.78); color:#f1f1ef; bor
 </script>
 </head>
 <body>
-<div id="hud">ALT <span id="alt">0</span> ft &nbsp; SPD <span id="spd">0</span> kt<br>NAC <span id="nac">90°</span> &nbsp; <span id="mode">HELI</span> &nbsp; FUEL <span id="fuel">100</span>%<br>DMG <span id="dmg">0</span>%</div>
+<div id="hud">ALT <span id="alt">0</span> ft &nbsp; SPD <span id="spd">0</span> kt<br>NAC <span id="nac">90°</span> &nbsp; <span id="mode">HELI</span> &nbsp; FUEL <span id="fuel">100</span>%<br>DMG <span id="dmg">0</span>% &nbsp; SENS <span id="sens">MED</span></div>
 <div id="mission">Loading…</div>
 <div id="zoom">Zoom 22</div>
 <div id="compass"><div id="compass-needle"></div><div id="compass-label">TGT</div></div>
-<button id="tiltBtn">Enable Tilt</button>
+<div id="opts">
+  <button id="sensLo" type="button">LO</button>
+  <button id="sensMed" type="button" class="on">MED</button>
+  <button id="sensHi" type="button">HI</button>
+</div>
 <div id="endBtns">
   <button id="btnRestart">Restart</button>
   <button id="btnNext">Next Mission</button>
 </div>
 <div id="ui">
+  <div id="yawL" class="yaw-pad">YAW<br>L</div>
+  <div id="yawR" class="yaw-pad">YAW<br>R</div>
   <div id="stick"><div id="stick-knob"></div></div>
-  <div style="position:absolute; bottom:16px; right:10px; text-align:right;">
-    <button id="btnCollUp">THR +</button>
-    <button id="btnCollDn">THR −</button><br>
-    <button id="btnNacUp">NAC ↑</button>
-    <button id="btnNacDn">NAC ↓</button><br>
-    <button id="btnYawL">YAW L</button>
-    <button id="btnYawR">YAW R</button>
+  <div id="thrTrack"><div id="thrKnob"></div><div id="thrLabel">THR</div></div>
+  <div id="nacBtns">
+    <button id="btnNacUp">NAC ↑</button><br>
+    <button id="btnNacDn">NAC ↓</button>
   </div>
 </div>
 <script type="module" src="./js/main.js"></script>
