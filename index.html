@@ -27,7 +27,6 @@ button { pointer-events:auto; background:rgba(11,18,32,0.78); color:#f1f1ef; bor
 #compass { position:absolute; top:calc(env(safe-area-inset-top,12px) + 36px); right:12px; width:56px; height:56px; border:2px solid #4ecdc4; border-radius:50%; background:rgba(11,18,32,0.65); pointer-events:none; }
 #compass-needle { position:absolute; left:50%; top:8px; width:0; height:0; border-left:6px solid transparent; border-right:6px solid transparent; border-bottom:22px solid #d4a84a; transform-origin:50% 20px; transform:translateX(-50%) rotate(0deg); }
 #compass-label { position:absolute; bottom:4px; left:0; right:0; text-align:center; font-size:9px; color:#c9d0d8; }
-/* Edge yaw paddles */
 .yaw-pad {
   position:absolute; top:20%; bottom:28%; width:52px; pointer-events:auto;
   background:rgba(11,18,32,0.45); border:1px solid #4ecdc4; display:flex; align-items:center; justify-content:center;
@@ -36,20 +35,18 @@ button { pointer-events:auto; background:rgba(11,18,32,0.78); color:#f1f1ef; bor
 #yawL { left:0; border-radius:0 12px 12px 0; border-left:none; }
 #yawR { right:0; border-radius:12px 0 0 12px; border-right:none; }
 .yaw-pad.active { background:rgba(78,205,196,0.35); color:#fff; }
-/* Self-centering throttle */
+/* Compact self-centering throttle bar */
 #thrTrack {
-  position:absolute; right:58px; bottom:calc(env(safe-area-inset-bottom,8px) + 24px);
-  width:44px; height:140px; border:2px solid #4ecdc4; border-radius:22px;
-  background:rgba(11,18,32,0.45); pointer-events:auto;
+  position:absolute; right:58px; bottom:calc(env(safe-area-inset-bottom,8px) + 28px);
+  width:22px; height:78px; border:1.5px solid #4ecdc4; border-radius:11px;
+  background:rgba(11,18,32,0.5); pointer-events:auto;
 }
 #thrKnob {
-  position:absolute; left:4px; width:32px; height:32px; border-radius:50%;
-  background:#d4a84a; top:54px; box-shadow:0 2px 6px rgba(0,0,0,0.4);
+  position:absolute; left:2px; width:16px; height:16px; border-radius:50%;
+  background:#d4a84a; top:31px; box-shadow:0 1px 4px rgba(0,0,0,0.4);
 }
-#thrLabel { position:absolute; bottom:-18px; left:0; right:0; text-align:center; font-size:10px; color:#c9d0d8; pointer-events:none; }
-/* Nacelle cluster */
-#nacBtns { position:absolute; right:58px; bottom:calc(env(safe-area-inset-bottom,8px) + 180px); text-align:center; pointer-events:auto; }
-/* Sensitivity options on HUD area */
+#thrLabel { position:absolute; bottom:-16px; left:0; right:0; text-align:center; font-size:9px; color:#c9d0d8; pointer-events:none; }
+#nacBtns { position:absolute; right:48px; bottom:calc(env(safe-area-inset-bottom,8px) + 120px); text-align:center; pointer-events:auto; }
 #opts {
   position:absolute; top:env(safe-area-inset-top,12px); left:50%; transform:translateX(-50%);
   display:flex; gap:6px; pointer-events:auto; z-index:5;
